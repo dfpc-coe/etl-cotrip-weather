@@ -80,23 +80,24 @@ export default class Task extends ETL {
 
         const stations: Array<Static<typeof Station>> = [];
         let batch = -1;
-        let res;
+        let offset = '';
         do {
             console.log(`ok - fetching ${++batch} of weather stations`);
             const url = new URL('/api/v1/weatherStations', api);
             url.searchParams.append('apiKey', env.COTRIP_TOKEN);
-            if (res) {
-                const nextOffset = res.headers.get('next-offset');
-                if (nextOffset) url.searchParams.append('offset', nextOffset);
-            }
+            url.searchParams.append('limit', '1000');
+            if (offset) url.searchParams.append('offset', offset);
 
-            res = await fetch(url);
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`COTrip API Error: ${res.status} ${await res.text()}`);
+
+            offset = (res.headers.get('next-offset') ?? '').replace(/^b'(.*)'$/, '$1');
 
             const body: unknown = await res.json();
             if (!Value.Check(StationResponse, body)) throw new Error(`Unexpected CoTrip response: ${res.status}`);
 
             stations.push(...body.features);
-        } while (res.headers.has('next-offset') && res.headers.get('next-offset') !== 'None');
+        } while (offset && offset !== 'None');
         console.log(`ok - fetched ${stations.length} stations`);
 
         const features: Array<Static<typeof Feature.InputFeature>> = [];
